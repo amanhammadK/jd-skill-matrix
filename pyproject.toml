@@ -1,0 +1,12 @@
+[project]
+name = "hr-resume-screener"
+version = "0.1.0"
+description = "AI Agent for screening resumes against job descriptions"
+dependencies = [
+    "langchain>=0.0.300",
+    "openai>=1.0.0",
+    "spacy>=3.7.0"
+]
+
+[project.optional-dependencies]
+dev = ["pytest"]
