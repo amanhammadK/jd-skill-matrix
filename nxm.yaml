@@ -1,0 +1,34 @@
+# yaml-language-server: $schema=https://nxm.io/schemas/manifest-v1.json
+name: hr-resume-screener
+version: 2.0.0
+type: mcp-server
+description: >-
+  LLM-powered HR resume screener MCP server. Screens candidate resumes against job descriptions
+  using AI. Returns overall score (0-100), recommendation, matched/missing skills, dimension scores
+  (skills, experience, education), strengths/gaps, and suggested interview questions.
+  Supports batch screening. LiteLLM proxy compatible.
+author: Aman Hammad
+license: MIT
+tags:
+  - mcp
+  - hr
+  - resume-screening
+  - llm
+  - ai
+  - hiring
+  - recruitment
+runtime:
+  type: node
+  entrypoint: index.js
+  env:
+    - OPENAI_API_KEY
+    - LITELLM_BASE_URL
+    - LITELLM_API_KEY
+    - LLM_MODEL
+capabilities:
+  tools:
+    - screen_resume
+    - screen_resume_batch
+repository:
+  type: github
+  url: https://github.com/amanhammadK/hr-resume-screener

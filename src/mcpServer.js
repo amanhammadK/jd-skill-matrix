@@ -1,92 +1,91 @@
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { CallToolRequestSchema, ListToolsRequestSchema } from "@modelcontextprotocol/sdk/types.js";
-import { screenResumeSchema } from "./schemas.js";
+import { screenResumeSchema, batchScreenResumeSchema } from "./schemas.js";
+import { screenResume, batchScreenResume } from "./screener.js";
 
-export class HRResumeScreenerServer {
-    constructor() {
-        this.server = new Server(
-            {
-                name: "hr-resume-screener",
-                version: "1.0.0"
+export const SERVER_NAME = "hr-resume-screener";
+export const SERVER_VERSION = "2.0.0";
+
+export const TOOL_DEFINITIONS = [
+    {
+        name: "screen_resume",
+        description: "Screen a single candidate resume against a job description using AI. Returns overall score (0-100), recommendation, matched/missing skills, dimension scores, strengths/gaps, and suggested interview questions.",
+        inputSchema: {
+            type: "object",
+            properties: {
+                resumeText: { type: "string", description: "Full text content of the candidate's resume" },
+                jobDescription: { type: "string", description: "Full text content of the job description" },
+                jobTitle: { type: "string", description: "Target job title" },
+                companyName: { type: "string", description: "Hiring company name" },
+                candidateName: { type: "string", description: "Candidate name for identification" },
+                strictness: { type: "string", enum: ["lenient", "balanced", "strict"], description: "Matching strictness (default: balanced)" }
             },
-            {
-                capabilities: {
-                    tools: {}
-                }
+            required: ["resumeText", "jobDescription"]
+        }
+    },
+    {
+        name: "screen_resume_batch",
+        description: "Screen multiple candidates against their respective job descriptions. Returns summary statistics plus per-candidate results.",
+        inputSchema: {
+            type: "object",
+            properties: {
+                candidates: {
+                    type: "array",
+                    items: { type: "object" },
+                    description: "Array of candidates (each with resumeText, jobDescription, optional candidateName/jobTitle/strictness)"
+                },
+                batchId: { type: "string", description: "Optional batch identifier" }
+            },
+            required: ["candidates"]
+        }
+    }
+];
+
+export function createServer() {
+    return new Server(
+        { name: SERVER_NAME, version: SERVER_VERSION },
+        { capabilities: { tools: {} } }
+    );
+}
+
+export async function handleToolCall(name, args) {
+    if (name === "screen_resume") {
+        const parsed = screenResumeSchema.parse(args);
+        return await screenResume(parsed);
+    }
+
+    if (name === "screen_resume_batch") {
+        const parsed = batchScreenResumeSchema.parse(args);
+        return await batchScreenResume(parsed);
+    }
+
+    throw new Error(`Unknown tool: ${name}`);
+}
+
+export function setupServer() {
+    const server = createServer();
+
+    server.setRequestHandler(ListToolsRequestSchema, async () => ({
+        tools: TOOL_DEFINITIONS
+    }));
+
+    server.setRequestHandler(CallToolRequestSchema, async (request) => {
+        try {
+            const { name, arguments: args } = request.params;
+            const result = await handleToolCall(name, args);
+            return { content: [{ type: "text", text: JSON.stringify(result, null, 2) }] };
+        } catch (error) {
+            if (error.name === "ZodError") {
+                throw new Error(`Validation Error: ${error.message}`, { cause: error });
             }
-        );
+            throw error;
+        }
+    });
 
-        this.setupHandlers();
-    }
+    return server;
+}
 
-    setupHandlers() {
-        this.server.setRequestHandler(ListToolsRequestSchema, async () => {
-            return {
-                tools: [
-                    {
-                        name: "screen_resume",
-                        description: "Simulate screening a resume against a job description.",
-                        inputSchema: {
-                            type: "object",
-                            properties: {
-                                resumeText: { type: "string" },
-                                jobDescription: { type: "string" }
-                            },
-                            required: ["resumeText", "jobDescription"]
-                        }
-                    }
-                ]
-            };
-        });
-
-        this.server.setRequestHandler(CallToolRequestSchema, async (request) => {
-            try {
-                if (request.params.name === "screen_resume") {
-                    const args = screenResumeSchema.parse(request.params.arguments);
-
-                    // Basic mock scoring logic: count common words > 4 chars
-                    const getWords = (text) => text.toLowerCase().match(/\b[a-z]{5,}\b/g) || [];
-                    const resumeWords = new Set(getWords(args.resumeText));
-                    const jdWords = new Set(getWords(args.jobDescription));
-
-                    let matchCount = 0;
-                    const matchedKeywords = [];
-                    for (const word of resumeWords) {
-                        if (jdWords.has(word)) {
-                            matchCount++;
-                            matchedKeywords.push(word);
-                        }
-                    }
-
-                    const maxPossible = jdWords.size || 1;
-                    const score = Math.min(100, Math.round((matchCount / maxPossible) * 100 * 2)); // Artificial inflation for mock
-
-                    const recommendation =
-                        score >= 70 ? "Strong Fit" : score >= 40 ? "Potential Fit" : "Poor Fit";
-
-                    const result = {
-                        matchScore: score,
-                        recommendation,
-                        matchedKeywords: matchedKeywords.slice(0, 10), // Top 10
-                        missingKeywordsCount: Math.max(0, jdWords.size - matchCount)
-                    };
-
-                    return {
-                        content: [{ type: "text", text: JSON.stringify(result, null, 2) }]
-                    };
-                }
-
-                throw new Error(`Unknown tool: ${request.params.name}`);
-            } catch (error) {
-                if (error.name === "ZodError") {
-                    throw new Error(`Validation Error: ${error.message}`, { cause: error });
-                }
-                throw error;
-            }
-        });
-    }
-
-    getServer() {
-        return this.server;
-    }
+export async function testToolCall(name, args) {
+    const result = await handleToolCall(name, args);
+    return { content: [{ type: "text", text: JSON.stringify(result, null, 2) }] };
 }

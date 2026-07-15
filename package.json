@@ -1,7 +1,7 @@
 {
     "name": "hr-resume-screener",
-    "version": "0.1.0",
-    "description": "HR Resume Screener MCP Server",
+    "version": "2.0.0",
+    "description": "LLM-powered HR Resume Screener MCP Server — AI-driven resume-to-job matching with skills analysis, experience scoring, and hiring recommendations",
     "main": "index.js",
     "type": "module",
     "scripts": {
@@ -11,6 +11,7 @@
     },
     "dependencies": {
         "@modelcontextprotocol/sdk": "latest",
+        "openai": "^4.90.0",
         "zod": "^3.23.8"
     },
     "devDependencies": {
