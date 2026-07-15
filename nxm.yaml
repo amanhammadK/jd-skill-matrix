@@ -1,34 +1,45 @@
-# yaml-language-server: $schema=https://nxm.io/schemas/manifest-v1.json
-name: hr-resume-screener
-version: 2.0.0
-type: mcp-server
-description: >-
-  LLM-powered HR resume screener MCP server. Screens candidate resumes against job descriptions
-  using AI. Returns overall score (0-100), recommendation, matched/missing skills, dimension scores
-  (skills, experience, education), strengths/gaps, and suggested interview questions.
-  Supports batch screening. LiteLLM proxy compatible.
-author: Aman Hammad
-license: MIT
-tags:
-  - mcp
-  - hr
-  - resume-screening
-  - llm
-  - ai
-  - hiring
-  - recruitment
+schema_version: "3.0"
+id: "nxm.mcp.hr-resume-screener"
+name: "HR Resume Screener"
+version: "2.0.0"
+type: "mcp"
+description: "AI-powered resume screening MCP server. Screens candidate resumes against job descriptions using multi-dimensional analysis (skills match, experience level, education, domain knowledge, culture fit). Returns overall score (0-100), recommendation (Strong Fit/Potential Fit/Poor Fit), matched/missing skills, strengths/gaps, and suggested interview questions. Supports batch screening of up to 50 candidates."
+
+marketplace:
+  enabled: true
+  pricing:
+    currency: "USDC"
+    amount: 49.00
+    model: "one-time"
+  tags:
+    - "hr"
+    - "resume-screening"
+    - "recruitment"
+    - "ai-agent"
+    - "mcp"
+  min_reputation_tier: 1
+
 runtime:
-  type: node
-  entrypoint: index.js
-  env:
-    - OPENAI_API_KEY
-    - LITELLM_BASE_URL
-    - LITELLM_API_KEY
-    - LLM_MODEL
-capabilities:
-  tools:
-    - screen_resume
-    - screen_resume_batch
-repository:
-  type: github
-  url: https://github.com/amanhammadK/hr-resume-screener
+  language: "node"
+  version: ">=20"
+  entrypoint: "node index.js"
+  port: 3100
+  docker:
+    file: "./Dockerfile"
+  resources:
+    cpu: "500m"
+    memory: "256Mi"
+
+dependencies:
+  sdk:
+    name: "@nxm/sdk"
+    version: "^1.0.0"
+  external_apis:
+    - name: "openai-compatible"
+      optional: false
+
+security:
+  vault_policies:
+    - "nxm-agent-base"
+  entitlements:
+    - "network:outbound"
