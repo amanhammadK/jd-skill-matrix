@@ -1,21 +1,32 @@
 # HR Resume Screener
 
-**LLM-powered resume screening MCP server** — AI-driven resume-to-job matching with skills analysis, experience scoring, education assessment, and hiring recommendations. Screens single candidates or batches of up to 50 candidates.
+<p align="center">
+  <img src="https://img.shields.io/badge/version-2.0.0-blue.svg" alt="Version">
+  <img src="https://img.shields.io/badge/license-MIT-green.svg" alt="License">
+  <img src="https://img.shields.io/badge/node-20.x-brightgreen.svg" alt="Node.js">
+  <img src="https://img.shields.io/badge/MCP-Server-orange.svg" alt="MCP">
+  <img src="https://img.shields.io/badge/LLM-OpenAI-purple.svg" alt="LLM">
+</p>
 
-Sellable as a standalone MCP agent or integrated into HR/ATS workflows on [nxm.io](https://nxm.io). Supports OpenAI and any LLM backend via LiteLLM proxy.
+<p align="center">
+  <b>AI-Powered Resume Screening and Candidate Matching</b><br>
+  <i>LLM-driven resume-to-job matching with multi-dimension scoring, skills analysis, and hiring recommendations.</i>
+</p>
 
 ---
 
 ## What It Does
 
+HR Resume Screener is an MCP server that evaluates candidate resumes against job descriptions using LLM analysis. It scores candidates across five dimensions, identifies matched and missing skills, flags strengths and gaps, and generates tailored interview questions.
+
 | Capability | Description |
 |-----------|-------------|
 | Skills Matching | Identifies matched and missing skills from resume vs job description |
-| Multi-Dimension Scoring | Scores across Skills, Experience, and Education (each 0-100) |
+| Multi-Dimension Scoring | Scores across Skills, Experience, Education, Domain Knowledge, and Culture Fit |
 | Overall Score | Combined 0-100 score with recommendation: Strong Fit / Potential Fit / Poor Fit |
-| Strictness Levels | Three modes: lenient (transferable skills), balanced, strict (exact keyword matches) |
-| Strengths & Gaps | Natural language descriptions of what the candidate excels at and lacks |
-| Interview Questions | Generates suggested interview questions based on gaps |
+| Strictness Levels | Three modes: lenient (transferable skills), balanced, strict (exact matches) |
+| Strengths and Gaps | Natural language descriptions of what the candidate excels at and lacks |
+| Interview Questions | Generates suggested interview questions based on identified gaps |
 | Batch Screening | Screen up to 50 candidates in one call with summary statistics |
 | Reasoning | Detailed explanation of why the candidate scored what they did |
 
@@ -24,30 +35,60 @@ Sellable as a standalone MCP agent or integrated into HR/ATS workflows on [nxm.i
 ## Architecture
 
 ```
-User/MCP Client
+User / MCP Client
       |
       v
    MCP Server (stdio)
       |
       v
-   Handler (handleToolCall) ── Zod validation
+   Handler (handleToolCall) -- Zod validation
       |
-      +── screen_resume ──────── Screener (screenResume) ── OpenAI SDK / LiteLLM
-      +── screen_resume_batch ── Batch loop over candidates
+      +-- screen_resume ---------> Screener (screenResume) -- OpenAI SDK / LiteLLM
+      |                                |
+      |                                +-- System prompt (5-dimension evaluation)
+      |                                +-- Structured JSON output
+      |                                +-- Matched/missing skills extraction
+      |
+      +-- screen_resume_batch ---> Loop over candidates
+                                     +-- Summary statistics
 ```
 
 The LLM evaluates resumes across 5 dimensions:
-1. **Skills Match** — direct overlap of required skills vs candidate skills
-2. **Experience Level** — years of experience, seniority, relevance
-3. **Education & Certifications** — required degrees, certifications
-4. **Domain Knowledge** — industry-specific expertise
-5. **Soft Skills & Culture Fit** — inferred from resume language
+1. **Skills Match** -- direct overlap of required skills vs candidate skills
+2. **Experience Level** -- years of experience, seniority, relevance
+3. **Education and Certifications** -- required degrees, certifications
+4. **Domain Knowledge** -- industry-specific expertise
+5. **Soft Skills and Culture Fit** -- inferred from resume language
 
 ---
 
-## Tools
+## Quick Start
 
-### 1. `screen_resume`
+### Prerequisites
+
+- Node.js 18+
+- An OpenAI API key (or LiteLLM proxy URL)
+
+### Installation
+
+```bash
+git clone https://github.com/your-org/hr-resume-screener.git
+cd hr-resume-screener
+npm install
+cp .env.example .env
+```
+
+### Run the Server
+
+```bash
+node index.js
+```
+
+---
+
+## MCP Tools
+
+### `screen_resume`
 
 Screen a single candidate's resume against a job description.
 
@@ -55,12 +96,12 @@ Screen a single candidate's resume against a job description.
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
-| `resumeText` | string | yes | Full text of the candidate's resume (min 50 chars) |
-| `jobDescription` | string | yes | Full text of the job description (min 50 chars) |
-| `jobTitle` | string | no | Target job title |
-| `companyName` | string | no | Hiring company name |
-| `candidateName` | string | no | Candidate name for identification |
-| `strictness` | enum | no | `lenient`, `balanced` (default), or `strict` |
+| `resumeText` | string | Yes | Full text of the candidate's resume (min 50 chars) |
+| `jobDescription` | string | Yes | Full text of the job description (min 50 chars) |
+| `jobTitle` | string | No | Target job title |
+| `companyName` | string | No | Hiring company name |
+| `candidateName` | string | No | Candidate name for identification |
+| `strictness` | enum | No | `lenient`, `balanced` (default), or `strict` |
 
 **Output:**
 
@@ -68,25 +109,31 @@ Screen a single candidate's resume against a job description.
 {
   "overallScore": 82,
   "recommendation": "Strong Fit",
-  "matchedSkills": ["React", "Node.js", "TypeScript", "AWS", "Docker", "PostgreSQL"],
+  "matchedSkills": ["React", "Node.js", "TypeScript", "AWS", "Docker"],
   "missingSkills": ["GCP"],
   "experienceScore": 75,
   "skillsScore": 85,
   "educationScore": 90,
-  "strengths": ["Strong full-stack experience", "Team leadership", "Cloud infrastructure"],
+  "strengths": ["Strong full-stack experience", "Cloud infrastructure"],
   "gaps": ["No GCP experience mentioned"],
-  "reasoning": "Candidate has strong alignment with all key requirements for the Senior Full-Stack Engineer role...",
+  "reasoning": "Candidate has strong alignment with key requirements...",
   "interviewQuestions": ["Describe a challenging microservice you designed"],
   "candidateName": "John Doe",
   "jobTitle": "Senior Full-Stack Engineer",
-  "companyName": "Acme Corp",
-  "screenedAt": "2026-07-15T10:30:00Z"
+  "screenedAt": "2026-08-15T10:30:00Z"
 }
 ```
 
-### 2. `screen_resume_batch`
+### `screen_resume_batch`
 
 Screen up to 50 candidates in a single call.
+
+**Input:**
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `candidates` | array | Yes | Array of candidate objects (each with resumeText, jobDescription) |
+| `batchId` | string | No | Optional batch identifier |
 
 **Output:**
 
@@ -97,40 +144,9 @@ Screen up to 50 candidates in a single call.
   "strongFit": 3,
   "potentialFit": 4,
   "poorFit": 3,
-  "results": [ /* per-candidate results */ ]
+  "results": [ "per-candidate results" ]
 }
 ```
-
----
-
-## Installation
-
-### Prerequisites
-
-- Node.js 18+
-- An OpenAI API key (or LiteLLM proxy URL)
-
-### Setup
-
-```bash
-git clone https://github.com/amanhammadK/hr-resume-screener.git
-cd hr-resume-screener
-npm install
-cp .env.example .env
-# Edit .env and add your OPENAI_API_KEY
-npm start
-```
-
----
-
-## Configuration
-
-| Env Variable | Required | Default | Description |
-|-------------|----------|---------|-------------|
-| `OPENAI_API_KEY` | Yes* | — | OpenAI API key |
-| `LITELLM_BASE_URL` | No | — | LiteLLM proxy URL |
-| `LITELLM_API_KEY` | No* | — | LiteLLM API key |
-| `LLM_MODEL` | No | `gpt-4o-mini` | Model name |
 
 ---
 
@@ -144,19 +160,42 @@ npm start
 
 ---
 
-## Use Cases
+## Configuration
 
-- **HR departments** — Pre-screen high-volume applications
-- **Recruitment agencies** — Quickly match candidates to roles
-- **Startups** — Screen applicants without dedicated recruiters
-- **ATS platforms** — Add AI-powered screening to existing workflows
-- **Internal mobility** — Match existing employees to open roles
+| Env Variable | Required | Default | Description |
+|-------------|----------|---------|-------------|
+| `OPENAI_API_KEY` | Yes* | -- | OpenAI API key |
+| `LITELLM_BASE_URL` | No | -- | LiteLLM proxy URL |
+| `LITELLM_API_KEY` | No* | -- | LiteLLM API key |
+| `LLM_MODEL` | No | `gpt-4o-mini` | Model name |
 
 ---
 
-## Pricing
+## Docker
 
-Suggested marketplace price: **$45 - $100** (one-time or subscription via nxm.io)
+```bash
+docker build -t hr-resume-screener:latest .
+docker run -d -p 3000:3000 -e OPENAI_API_KEY=sk-... hr-resume-screener:latest
+```
+
+---
+
+## Testing
+
+```bash
+npm test
+```
+
+---
+
+## Development
+
+| Command | Description |
+|---------|-------------|
+| `npm start` | Start the MCP server |
+| `npm test` | Run test suite |
+| `npm run lint` | Lint with ESLint |
+| `npm run format` | Format with Prettier |
 
 ---
 
