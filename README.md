@@ -1,204 +1,173 @@
-# HR Resume Screener
+# jd-skill-matrix
 
-<p align="center">
-  <img src="https://img.shields.io/badge/version-2.0.0-blue.svg" alt="Version">
-  <img src="https://img.shields.io/badge/license-MIT-green.svg" alt="License">
-  <img src="https://img.shields.io/badge/node-20.x-brightgreen.svg" alt="Node.js">
-  <img src="https://img.shields.io/badge/MCP-Server-orange.svg" alt="MCP">
-  <img src="https://img.shields.io/badge/LLM-OpenAI-purple.svg" alt="LLM">
-</p>
+Transparent, auditable skill-taxonomy extractor and coverage matrix CLI for comparing job descriptions against candidate or project profiles.
 
-<p align="center">
-  <b>AI-Powered Resume Screening and Candidate Matching</b><br>
-  <i>LLM-driven resume-to-job matching with multi-dimension scoring, skills analysis, and hiring recommendations.</i>
-</p>
+Built with pure Python 3.10+ (standard library only, zero third-party runtime dependencies). Every extracted skill, priority assignment, coverage ratio, gap, and fairness warning is backed by exact line numbers or JSON paths and source excerpts rather than opaque scores.
 
----
+## Features
 
-## What It Does
-
-HR Resume Screener is an MCP server that evaluates candidate resumes against job descriptions using LLM analysis. It scores candidates across five dimensions, identifies matched and missing skills, flags strengths and gaps, and generates tailored interview questions.
-
-| Capability | Description |
-|-----------|-------------|
-| Skills Matching | Identifies matched and missing skills from resume vs job description |
-| Multi-Dimension Scoring | Scores across Skills, Experience, Education, Domain Knowledge, and Culture Fit |
-| Overall Score | Combined 0-100 score with recommendation: Strong Fit / Potential Fit / Poor Fit |
-| Strictness Levels | Three modes: lenient (transferable skills), balanced, strict (exact matches) |
-| Strengths and Gaps | Natural language descriptions of what the candidate excels at and lacks |
-| Interview Questions | Generates suggested interview questions based on identified gaps |
-| Batch Screening | Screen up to 50 candidates in one call with summary statistics |
-| Reasoning | Detailed explanation of why the candidate scored what they did |
-
----
+- **Canonical skill taxonomy with alias normalization**: Maps shorthand and variant tokens (`k8s` -> `Kubernetes`, `py` -> `Python`, `pg` -> `PostgreSQL`, `gha` -> `GitHub Actions`, `otel` -> `OpenTelemetry`) with boundary-aware regex matching to prevent false substring hits (`C` vs `C++`, `Java` vs `JavaScript`, `Go` vs English verbs).
+- **Custom taxonomy extensions**: Extend or replace the built-in taxonomy with a versioned JSON file via `--taxonomy`.
+- **Required vs preferred separation**: Parses Markdown and plain-text job descriptions by section headings and inline cues (`(preferred)`, `(nice to have)`, `(bonus)`) while ignoring benefits/EEO boilerplate during skill extraction.
+- **Multi-format profile parsing**: Reads Markdown resumes, plain-text portfolios, and structured JSON profiles with exact line numbers or JSON paths (`$.projects[0].technologies[1]`).
+- **Auditable coverage matrix and gap report**: Compares one JD against one or multiple profiles side-by-side, showing exact `required_gaps`, `preferred_gaps`, `additional_profile_skills`, and evidence excerpts.
+- **Job description fairness and bias check**: Flags gender-coded, age-coded, ableist, exclusionary-jargon, and credential-gatekeeping phrases with line numbers, rationale, and concrete replacement suggestions.
+- **Machine-readable output and CI exit codes**: Outputs ASCII tables, GitHub-flavored Markdown, or JSON (`--format json`), with `--fail-under` and `--fail-on-high` gates (exit code `2`).
 
 ## Architecture
 
 ```
-User / MCP Client
-      |
-      v
-   MCP Server (stdio)
-      |
-      v
-   Handler (handleToolCall) -- Zod validation
-      |
-      +-- screen_resume ---------> Screener (screenResume) -- OpenAI SDK / LiteLLM
-      |                                |
-      |                                +-- System prompt (5-dimension evaluation)
-      |                                +-- Structured JSON output
-      |                                +-- Matched/missing skills extraction
-      |
-      +-- screen_resume_batch ---> Loop over candidates
-                                     +-- Summary statistics
+Job Description (MD / TXT)                Profile / Portfolio (MD / TXT / JSON)
+          |                                                 |
+          v                                                 v
+  +-----------------------+                       +---------------------+
+  | JD Section & Priority |                       | Text / JSON Walker  |
+  | Classifier + Matcher  |                       | + Taxonomy Matcher  |
+  +-----------+-----------+                       +----------+----------+
+              |                                              |
+              | (required / preferred skills + evidence)     | (profile skills + evidence)
+              v                                              v
+  +-----------------------+                       +---------------------+
+  | Fairness / Bias-Word  |                       | Coverage Matrix &   |
+  | Lexicon Analyzer      |                       | Exact Gap Builder   |
+  +-----------+-----------+                       +----------+----------+
+              |                                              |
+              +----------------------+-----------------------+
+                                     |
+                                     v
+                    +--------------------------------+
+                    | Formatters (table / md / json) |
+                    | + CLI Exit Code Gates (0/1/2)  |
+                    +--------------------------------+
 ```
 
-The LLM evaluates resumes across 5 dimensions:
-1. **Skills Match** -- direct overlap of required skills vs candidate skills
-2. **Experience Level** -- years of experience, seniority, relevance
-3. **Education and Certifications** -- required degrees, certifications
-4. **Domain Knowledge** -- industry-specific expertise
-5. **Soft Skills and Culture Fit** -- inferred from resume language
+## Installation
 
----
+```bash
+pip install git+https://github.com/amanhammadK/jd-skill-matrix.git
+```
+
+Or run directly from a local clone:
+
+```bash
+git clone https://github.com/amanhammadK/jd-skill-matrix.git
+cd jd-skill-matrix
+pip install -e ".[dev]"
+```
 
 ## Quick Start
 
-### Prerequisites
-
-- Node.js 18+
-- An OpenAI API key (or LiteLLM proxy URL)
-
-### Installation
+### Compare a Job Description Against a Profile
 
 ```bash
-git clone https://github.com/your-org/hr-resume-screener.git
-cd hr-resume-screener
-npm install
-cp .env.example .env
+jd-skill-matrix compare senior_backend_jd.md candidate_profile.json
 ```
 
-### Run the Server
+Sample output:
+
+```text
+JD:      senior_backend_jd.md
+Profile: Maya Lin (candidate_profile.json)
+
+Coverage Summary:
+  Required:  3/4 (75.0%)
+  Preferred: 1/2 (50.0%)
+  Overall:   4/6 (66.7%)
+
+Skill Coverage Matrix:
+Skill      | Category    | Priority  | Status  | JD Evidence                                      | Profile Evidence
+-----------+-------------+-----------+---------+--------------------------------------------------+-------------------------------------------------
+Kubernetes | cloud_infra | required  | COVERED | line 6: - Production k8s deployments             | $.projects[0].stack[1]: k8s
+PostgreSQL | databases   | required  | COVERED | line 5: - Strong pg and SQL schema design        | $.skills[1]: postgres
+Python     | languages   | required  | COVERED | line 4: - 4+ years building py backend services  | $.skills[0]: Python
+Terraform  | cloud_infra | required  | MISSING | line 7: - Infrastructure as code with Terraform  | -
+Apache Kafka | data_ml   | preferred | MISSING | line 11: - Streaming pipelines with Kafka        | -
+GraphQL    | architecture_api | preferred | COVERED | line 10: - GraphQL API design (nice to have) | $.projects[1].summary: Built GraphQL gateway
+
+Required Gaps:  Terraform
+Preferred Gaps: Apache Kafka
+Additional Profile Skills: Docker, FastAPI, Redis
+
+JD Fairness & Bias Check (senior_backend_jd.md): status=REVIEW (total=1, high=1, medium=0, low=0)
+Line | Severity | Category     | Term     | Suggestion
+-----+----------+--------------+----------+-----------------------------------------------------------------
+2    | HIGH     | gender_coded | rockstar | Specify the concrete technical level and outcomes (e.g., 'exp...
+```
+
+### Multi-Profile Side-by-Side Matrix (Markdown or JSON)
 
 ```bash
-node index.js
+jd-skill-matrix compare jd.md alice.md bob.json --format markdown
+jd-skill-matrix compare jd.md alice.md bob.json --format json --fail-under 75
 ```
 
----
+### Extract Skills from a Single Document
 
-## MCP Tools
+```bash
+jd-skill-matrix extract jd.md --mode jd --format json
+jd-skill-matrix extract portfolio.md --mode profile --format table
+```
 
-### `screen_resume`
+### Audit a Job Description for Bias-Coded Phrasing
 
-Screen a single candidate's resume against a job description.
+```bash
+jd-skill-matrix bias-check jd.md --fail-on-high
+```
 
-**Input:**
+### Inspect or Extend the Skill Taxonomy
 
-| Field | Type | Required | Description |
-|-------|------|----------|-------------|
-| `resumeText` | string | Yes | Full text of the candidate's resume (min 50 chars) |
-| `jobDescription` | string | Yes | Full text of the job description (min 50 chars) |
-| `jobTitle` | string | No | Target job title |
-| `companyName` | string | No | Hiring company name |
-| `candidateName` | string | No | Candidate name for identification |
-| `strictness` | enum | No | `lenient`, `balanced` (default), or `strict` |
+```bash
+jd-skill-matrix taxonomy --category cloud_infra
+jd-skill-matrix taxonomy --search k8s --format json
+```
 
-**Output:**
+Custom taxonomy JSON schema (`custom_taxonomy.json`):
 
 ```json
 {
-  "overallScore": 82,
-  "recommendation": "Strong Fit",
-  "matchedSkills": ["React", "Node.js", "TypeScript", "AWS", "Docker"],
-  "missingSkills": ["GCP"],
-  "experienceScore": 75,
-  "skillsScore": 85,
-  "educationScore": 90,
-  "strengths": ["Strong full-stack experience", "Cloud infrastructure"],
-  "gaps": ["No GCP experience mentioned"],
-  "reasoning": "Candidate has strong alignment with key requirements...",
-  "interviewQuestions": ["Describe a challenging microservice you designed"],
-  "candidateName": "John Doe",
-  "jobTitle": "Senior Full-Stack Engineer",
-  "screenedAt": "2026-08-15T10:30:00Z"
+  "skills": [
+    {
+      "canonical": "Polars",
+      "category": "data_ml",
+      "aliases": ["polars", "py-polars"]
+    },
+    {
+      "canonical": "Kubernetes",
+      "category": "cloud_infra",
+      "aliases": ["k8s-operator"]
+    }
+  ]
 }
 ```
 
-### `screen_resume_batch`
+Use `--taxonomy custom_taxonomy.json` to merge into defaults (or add `--replace-taxonomy` to use only your file).
 
-Screen up to 50 candidates in a single call.
+## CLI Reference
 
-**Input:**
+| Subcommand | Arguments | Key Flags | Description |
+| --- | --- | --- | --- |
+| `compare` | `jd profile [profile ...]` | `--taxonomy PATH`, `--replace-taxonomy`, `--format table\|markdown\|json`, `--fail-under PCT`, `--no-bias-check` | Compare one JD against one or more profiles, build the coverage matrix, list exact gaps, and run JD fairness checks. |
+| `extract` | `file` | `--mode jd\|profile`, `--taxonomy PATH`, `--replace-taxonomy`, `--format table\|markdown\|json` | Extract canonical skills, aliases, and evidence excerpts from a single JD or profile. |
+| `bias-check` | `jd` | `--format table\|markdown\|json`, `--fail-on-high` | Audit a job description for gender-coded, age-coded, ableist, exclusionary, or pedigree-gatekeeping phrasing. |
+| `taxonomy` | *(none)* | `--taxonomy PATH`, `--replace-taxonomy`, `--category CAT`, `--search QUERY`, `--format table\|markdown\|json` | List or search canonical skills and alias mappings. |
 
-| Field | Type | Required | Description |
-|-------|------|----------|-------------|
-| `candidates` | array | Yes | Array of candidate objects (each with resumeText, jobDescription) |
-| `batchId` | string | No | Optional batch identifier |
+### Exit Codes
 
-**Output:**
+| Code | Meaning |
+| --- | --- |
+| `0` | Command succeeded and all policy thresholds passed. |
+| `1` | Input, file, JSON, taxonomy, or argument error. |
+| `2` | Policy check failed (`--fail-under` required coverage threshold not met, or `--fail-on-high` bias finding detected). |
 
-```json
-{
-  "batchId": "batch_1712345678901",
-  "totalCandidates": 10,
-  "strongFit": 3,
-  "potentialFit": 4,
-  "poorFit": 3,
-  "results": [ "per-candidate results" ]
-}
-```
-
----
-
-## Strictness Levels
-
-| Level | Description |
-|-------|-------------|
-| `lenient` | Considers transferable skills and adjacent experience |
-| `balanced` | Standard matching with reasonable flexibility (default) |
-| `strict` | Requires explicit keyword matches and directly relevant experience |
-
----
-
-## Configuration
-
-| Env Variable | Required | Default | Description |
-|-------------|----------|---------|-------------|
-| `OPENAI_API_KEY` | Yes* | -- | OpenAI API key |
-| `LITELLM_BASE_URL` | No | -- | LiteLLM proxy URL |
-| `LITELLM_API_KEY` | No* | -- | LiteLLM API key |
-| `LLM_MODEL` | No | `gpt-4o-mini` | Model name |
-
----
-
-## Docker
+## Development and Testing
 
 ```bash
-docker build -t hr-resume-screener:latest .
-docker run -d -p 3000:3000 -e OPENAI_API_KEY=sk-... hr-resume-screener:latest
+ruff format src tests
+ruff check src tests
+pytest -q
+python -m jd_skill_matrix --help
 ```
-
----
-
-## Testing
-
-```bash
-npm test
-```
-
----
-
-## Development
-
-| Command | Description |
-|---------|-------------|
-| `npm start` | Start the MCP server |
-| `npm test` | Run test suite |
-| `npm run lint` | Lint with ESLint |
-| `npm run format` | Format with Prettier |
-
----
 
 ## License
 
-MIT
+MIT License. See [LICENSE](LICENSE).
